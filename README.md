@@ -1,3 +1,5 @@
+![RedixDB](assets/banner.jpg)
+
 # RedixDB
 
 A Redis-inspired in-memory database built from scratch in **Java 21** — no Spring Boot in the engine, no Redis server, no Redis client library. RedixDB speaks the RESP protocol over TCP, so Redis clients and plain telnet can talk to it.
