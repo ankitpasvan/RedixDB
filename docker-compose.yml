@@ -1,0 +1,12 @@
+services:
+  redixdb:
+    build: ./backend
+    container_name: redixdb
+    ports:
+      - "6379:6379"
+    volumes:
+      - redixdb-data:/data
+    restart: unless-stopped
+
+volumes:
+  redixdb-data:
