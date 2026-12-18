@@ -2,6 +2,8 @@
 
 # RedixDB
 
+**Live demo:** https://redixdb.onrender.com - try commands in the browser (public demo data is temporary and shared; the free service may take a moment to wake up).
+
 A Redis-inspired in-memory database built from scratch in **Java 21** — no Spring Boot in the engine, no Redis server, no Redis client library. RedixDB speaks the RESP protocol over TCP, so Redis clients and plain telnet can talk to it.
 
 Built as a systems project to understand how an in-memory database actually works inside: protocol parsing, command dispatch, typed storage, expiry, persistence, eviction, Pub/Sub and transactions.
