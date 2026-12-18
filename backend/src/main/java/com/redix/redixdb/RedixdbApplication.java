@@ -4,6 +4,7 @@ import com.redix.redixdb.command.BgrewriteaofCommand;
 import com.redix.redixdb.command.BgsaveCommand;
 import com.redix.redixdb.command.CommandRegistry;
 import com.redix.redixdb.command.SaveCommand;
+import com.redix.redixdb.http.HttpGateway;
 import com.redix.redixdb.persistence.AofLoader;
 import com.redix.redixdb.persistence.AofWriter;
 import com.redix.redixdb.persistence.RdbSnapshot;
@@ -51,8 +52,12 @@ public class RedixdbApplication {
         ExpiryManager expiryManager = new ExpiryManager(store, 100L);
         expiryManager.start();
         RedisServer server = new RedisServer(port, registry);
+        HttpGateway httpGateway = startHttpGatewayIfConfigured(registry, store, args);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             expiryManager.close();
+            if (httpGateway != null) {
+                httpGateway.close();
+            }
             server.stop();
             try {
                 aofWriter.close();
@@ -62,6 +67,30 @@ public class RedixdbApplication {
         }, "redixdb-shutdown"));
         System.out.println("RedixDB started on port " + port + ", data dir " + dataDir.toAbsolutePath() + ".");
         server.start();
+    }
+
+    private static HttpGateway startHttpGatewayIfConfigured(
+            CommandRegistry registry, InMemoryDataStore store, String[] args) throws IOException {
+        String httpPort = System.getenv("REDIX_HTTP_PORT");
+        if (httpPort == null || httpPort.isBlank()) {
+            httpPort = System.getenv("PORT");
+        }
+        if (httpPort == null || httpPort.isBlank()) {
+            return null;
+        }
+        int parsedPort = Integer.parseInt(httpPort.trim());
+        if (parsedPort <= 0 || parsedPort > 65535) {
+            throw new IllegalArgumentException("HTTP port must be between 1 and 65535");
+        }
+        if (args == null || args.length <= 2) {
+            // Public demo safety: keep the shared demo inside a small memory budget.
+            store.setMaxMemoryBytes(64L * 1024L * 1024L);
+            store.setEvictionPolicy(EvictionPolicy.ALLKEYS_LRU);
+        }
+        HttpGateway gateway = new HttpGateway(registry, parsedPort);
+        gateway.start();
+        System.out.println("RedixDB HTTP demo gateway started on port " + gateway.port() + ".");
+        return gateway;
     }
 
     static int resolvePort(String[] args) {
