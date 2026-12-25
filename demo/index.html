@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedixDB Live Demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background:#0b0f14; color:#e6edf3; }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 40px; margin: 0 0 8px; letter-spacing: -0.5px; }
+  h1 span { color:#f85149; }
+  p.sub { color:#9aa7b4; margin: 0 0 28px; line-height:1.55; }
+  .status { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border:1px solid #26313d; border-radius:999px; font-size:13px; color:#c9d4e0; margin-bottom:20px; background:#111820; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#d29922; }
+  .dot.live { background:#3fb950; }
+  .card { background:#111820; border:1px solid #26313d; border-radius:14px; padding:20px; }
+  .row { display:flex; gap:10px; }
+  input { flex:1; background:#0b0f14; border:1px solid #303c49; color:#e6edf3; border-radius:9px; padding:13px 14px; font-family: ui-monospace, Consolas, monospace; font-size:15px; outline:none; }
+  input:focus { border-color:#f85149; }
+  button { background:#da3633; color:#fff; border:0; border-radius:9px; padding:0 22px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .examples { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 0; }
+  .examples button { background:#1a232f; color:#c9d4e0; border:1px solid #303c49; padding:7px 12px; font-family: ui-monospace, Consolas, monospace; font-size:13px; font-weight:400; }
+  pre { background:#0b0f14; border:1px solid #26313d; border-radius:9px; padding:16px; min-height:120px; white-space:pre-wrap; word-break:break-word; font-family: ui-monospace, Consolas, monospace; font-size:14px; line-height:1.6; margin:16px 0 0; }
+  footer { color:#7d8a99; font-size:13px; margin-top:22px; line-height:1.6; }
+  a { color:#f85149; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Redix<span>DB</span></h1>
+  <p class="sub">A Redis-inspired in-memory database built from scratch in Java 21 — RESP protocol, typed storage, TTL, AOF + RDB persistence, LRU/LFU eviction, Pub/Sub and transactions. Try real commands below.</p>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Waking up the demo server…</span></div>
+  <div class="card">
+    <div class="row">
+      <input id="cmd" value="PING" aria-label="Command" autocomplete="off" spellcheck="false">
+      <button id="run">Run</button>
+    </div>
+    <div class="examples" id="examples"></div>
+    <pre id="out">Connecting…</pre>
+  </div>
+  <footer>
+    Public demo data is temporary and shared. The free demo server sleeps when idle, so the first command can take up to a minute while it wakes — this page waits and retries automatically.<br>
+    Source: <a href="https://github.com/ankitpasvan/RedixDB">github.com/ankitpasvan/RedixDB</a>
+  </footer>
+</main>
+<script>
+  const API = "https://redixdb.onrender.com";
+  const out = document.getElementById("out");
+  const input = document.getElementById("cmd");
+  const runBtn = document.getElementById("run");
+  const dot = document.getElementById("dot");
+  const statusText = document.getElementById("statusText");
+  const examples = ["PING", "SET name Ankit", "GET name", "LPUSH tasks learn-java build-redixdb", "LRANGE tasks 0 -1", "HSET user name Ankit role developer", "HGETALL user", "INFO"];
+  const box = document.getElementById("examples");
+  examples.forEach(c => {
+    const b = document.createElement("button");
+    b.textContent = c;
+    b.onclick = () => { input.value = c; run(); };
+    box.appendChild(b);
+  });
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function waitForServer(maxMs) {
+    const start = Date.now();
+    while (Date.now() - start < maxMs) {
+      try {
+        const res = await fetch(API + "/health", { cache: "no-store" });
+        if (res.ok) return true;
+      } catch (e) { /* server still waking */ }
+      await sleep(3000);
+    }
+    return false;
+  }
+  function setLive() {
+    dot.classList.add("live");
+    statusText.textContent = "Server is live";
+  }
+  async function run() {
+    const command = input.value.trim();
+    if (!command) return;
+    runBtn.disabled = true;
+    out.textContent = "> " + command + "\n…";
+    try {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        try {
+          const res = await fetch(API + "/api/command", { method: "POST", body: command });
+          if (res.status === 502 || res.status === 503) throw new Error("waking");
+          const text = await res.text();
+          setLive();
+          out.textContent = "> " + command + "\n" + text;
+          return;
+        } catch (e) {
+          statusText.textContent = "Waking up the demo server… (free tier, up to ~1 minute)";
+          out.textContent = "> " + command + "\nServer is waking up, retrying automatically…";
+          await sleep(5000);
+        }
+      }
+      out.textContent = "> " + command + "\nServer did not respond. Please try again in a minute.";
+    } finally {
+      runBtn.disabled = false;
+    }
+  }
+  runBtn.onclick = run;
+  input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+  (async () => {
+    const ok = await waitForServer(120000);
+    if (ok) {
+      setLive();
+      out.textContent = "Connected. Try: SET name Ankit, then GET name.";
+    } else {
+      statusText.textContent = "Server is taking longer than usual — press Run to retry";
+      out.textContent = "Still waking up. Press Run and this page will keep retrying.";
+    }
+  })();
+</script>
+</body>
+</html>
